@@ -1,0 +1,72 @@
+// index.js
+import express from "express";
+
+const app = express();
+app.use(express.json());
+
+// Simple helper to build a basic itinerary
+function generateItinerary(location = "your city", days = 1, budget = 1000) {
+  const attractions = [
+    `Visit the main market in ${location}`,
+    `See the famous park in ${location}`,
+    `Try local food at a popular eatery`,
+    `Visit a local temple/museum`,
+    `Relax at a scenic viewpoint`
+  ];
+  const items = [];
+  for (let d = 1; d <= Math.max(1, Math.floor(days)); d++) {
+    items.push(`Day ${d}: ${attractions[(d - 1) % attractions.length]}`);
+  }
+
+  // Rough cost estimation (very naive)
+  const transport = Math.round(budget * 0.35);
+  const food = Math.round(budget * 0.25);
+  const stay = Math.round(budget * 0.35);
+  const misc = Math.round(budget * 0.05);
+
+  const costBreakdown = `Estimated cost: Transport ₹${transport}, Stay ₹${stay}, Food ₹${food}, Misc ₹${misc} (Total ~₹${transport + stay + food + misc}).`;
+
+  return {
+    text: `Here is a ${days}-day plan for ${location}:\n\n${items.join("\n")}\n\n${costBreakdown}`,
+  };
+}
+
+app.post("/webhook", (req, res) => {
+  try {
+    // Dialogflow v2 format: body.queryResult
+    const qr = req.body?.queryResult || {};
+    const intentName = qr.intent?.displayName || "unknown_intent";
+    const params = qr.parameters || {};
+
+    // Example parameter names: location, days, budget
+    const location = params.location || params.city || "your city";
+    const days = params.days || params["number"] || 1;
+    const budget = params.budget || params.amount || 1000;
+
+    let reply = "Hello from Travel Planner webhook!";
+
+    if (intentName.toLowerCase().includes("plan")) {
+      const plan = generateItinerary(location, days, budget);
+      reply = plan.text;
+    } else if (intentName.toLowerCase().includes("recommend")) {
+      reply = `Top suggestions: Goa (beach), Munnar (hills), Hampi (heritage). Want a detailed plan for any of them?`;
+    } else {
+      // default fallback response
+      reply = "Sorry, I didn't understand. Could you rephrase?";
+    }
+
+    // Dialogflow expects JSON with fulfillmentText (or fulfillmentMessages)
+    return res.json({ fulfillmentText: reply });
+  } catch (err) {
+    console.error("Webhook error:", err);
+    return res.json({ fulfillmentText: "Internal server error in webhook." });
+  }
+});
+
+// Health check
+app.get("/", (req, res) => {
+  res.send("Travel Planner webhook is running.");
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Server up on port ${PORT}`));
